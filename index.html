@@ -1,0 +1,1241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2027 Spending Ledger</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .tab-active { background: #0f172a; color: #ffffff; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    [data-view] { display: none; }
+    [data-view].active { display: block; }
+    th.sortable { cursor: pointer; user-select: none; }
+    th.sortable:hover { color: #0f172a; background: #f1f5f9; }
+    @media (max-width: 768px) {
+      .hide-mobile { display: none; }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+
+  <!-- Top Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center font-bold text-sm shrink-0">27</div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-semibold leading-tight truncate">2027 Spending Ledger</h1>
+          <p id="connectionBadge" class="text-xs text-amber-600 font-medium truncate">Preview mode · Connect Apps Script</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="refreshBtn" title="Sync from Google Sheets" class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-100 transition flex items-center gap-1.5">
+          <svg id="refreshIcon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+          <span class="hidden sm:inline">Sync</span>
+        </button>
+        <button data-nav="settings" class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-100 transition">
+          Settings
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Pills -->
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 pb-3 flex items-center gap-1.5 overflow-x-auto">
+      <button data-nav="dashboard" class="nav-btn tab-active px-3.5 py-1.5 rounded-lg text-xs font-medium transition whitespace-nowrap">Dashboard</button>
+      <button id="navAddBtn" data-nav="add" class="nav-btn px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 transition whitespace-nowrap">+ Add Entry</button>
+      <button data-nav="transactions" class="nav-btn px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 transition whitespace-nowrap">Transactions</button>
+      <button data-nav="settings" class="nav-btn px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 transition whitespace-nowrap">Connection</button>
+    </div>
+  </header>
+
+  <!-- Toast Banner -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden max-w-sm px-4 py-3 rounded-xl shadow-lg text-sm font-medium text-white"></div>
+
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- Preview Notice Banner -->
+    <div id="previewBanner" class="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-amber-900">
+      <div>
+        <strong class="font-semibold">Offline preview data is loaded.</strong>
+        Connect your deployed Google Apps Script Web App URL in <em>Connection</em> to sync, edit, and save entries directly to your Google Sheet.
+      </div>
+      <button data-nav="settings" class="text-amber-900 font-semibold underline underline-offset-2 shrink-0 text-left">Connect now</button>
+    </div>
+
+    <!-- ===================== DASHBOARD VIEW ===================== -->
+    <section id="view-dashboard" data-view="dashboard" class="active space-y-6">
+
+      <!-- Filter Bar -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-3">
+          <div>
+            <label class="block text-[11px] font-medium text-slate-500 uppercase tracking-wide mb-1">Month</label>
+            <select id="dashMonth" class="bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-slate-900/10">
+              <option value="ALL">All Months</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-slate-500 uppercase tracking-wide mb-1">Silo Focus</label>
+            <select id="dashGroup" class="bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-slate-900/10">
+              <option value="focus">Focus Silos (Personal &amp; Non-Fixed)</option>
+              <option value="personal">Personal Only</option>
+              <option value="all">All Silos</option>
+              <option value="fixed">Fixed Pass-Throughs (RMF, ESG, Mama, Maid)</option>
+            </select>
+          </div>
+        </div>
+        <button id="quickAddPersonalBtn" class="px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 transition">
+          + Log Personal Spend
+        </button>
+      </div>
+
+      <!-- Personal Silo Priority Spotlight -->
+      <div class="bg-slate-900 text-white rounded-2xl p-5 sm:p-6 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+          <div class="space-y-1">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 text-[10px] font-semibold uppercase tracking-wider">Priority #1</span>
+              <span id="spotPeriod" class="text-xs text-slate-400">Personal Silo</span>
+            </div>
+            <h2 class="text-xl sm:text-2xl font-bold tracking-tight">Personal Spending</h2>
+            <p class="text-xs text-slate-400">Track discretionary spend separately from fixed monthly pass-throughs.</p>
+          </div>
+          <div class="grid grid-cols-3 gap-4 sm:gap-6 text-left sm:text-right">
+            <div>
+              <p class="text-[11px] text-slate-400 uppercase tracking-wide">Budget</p>
+              <p id="spotBudget" class="mt-0.5 text-base sm:text-lg font-semibold tabular-nums">฿0</p>
+            </div>
+            <div>
+              <p class="text-[11px] text-slate-400 uppercase tracking-wide">Spent</p>
+              <p id="spotActual" class="mt-0.5 text-base sm:text-lg font-semibold tabular-nums">฿0</p>
+            </div>
+            <div>
+              <p class="text-[11px] text-slate-400 uppercase tracking-wide">Remaining</p>
+              <p id="spotRemaining" class="mt-0.5 text-base sm:text-lg font-bold tabular-nums text-emerald-400">฿0</p>
+            </div>
+          </div>
+        </div>
+        <div class="mt-5">
+          <div class="flex items-center justify-between text-xs text-slate-400 mb-1.5">
+            <span id="spotTxCount">0 Personal entries</span>
+            <span id="spotPct" class="tabular-nums font-medium text-white">0%</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+            <div id="spotBar" class="h-full rounded-full bg-emerald-400 transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI Cards (Filtered Silo Focus) -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white border border-slate-200 rounded-2xl p-5">
+          <p id="kpiActualLabel" class="text-xs font-medium text-slate-500">Focus Silos Spent</p>
+          <p id="kpiTotalActual" class="mt-2 text-2xl font-bold tabular-nums text-slate-900">฿0</p>
+          <p id="kpiTxCount" class="mt-1 text-xs text-slate-500">0 entries</p>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-2xl p-5">
+          <p class="text-xs font-medium text-slate-500">Budget Baseline</p>
+          <p id="kpiTotalBudget" class="mt-2 text-2xl font-bold tabular-nums text-slate-900">฿0</p>
+          <p id="kpiBudgetBasis" class="mt-1 text-xs text-slate-500">Monthly target</p>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-2xl p-5">
+          <p class="text-xs font-medium text-slate-500">Remaining Budget</p>
+          <p id="kpiRemaining" class="mt-2 text-2xl font-bold tabular-nums text-emerald-600">฿0</p>
+          <p id="kpiUtilization" class="mt-1 text-xs text-slate-500">0% utilized</p>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-2xl p-5">
+          <p class="text-xs font-medium text-slate-500">Highest Spend Silo</p>
+          <p id="kpiTopSilo" class="mt-2 text-2xl font-bold text-slate-900 truncate">—</p>
+          <p id="kpiTopSiloAmt" class="mt-1 text-xs text-slate-500 tabular-nums">฿0</p>
+        </div>
+      </div>
+
+      <!-- Charts Row -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="lg:col-span-2 bg-white border border-slate-200 rounded-2xl p-5">
+          <div class="flex items-center justify-between mb-4">
+            <h2 id="barChartTitle" class="text-sm font-semibold text-slate-900">Budget vs. Actual (Focus Silos)</h2>
+            <span class="text-xs text-slate-400">THB</span>
+          </div>
+          <div class="h-80 relative">
+            <canvas id="siloBarChart"></canvas>
+          </div>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-2xl p-5">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-sm font-semibold text-slate-900">Mix by Silo</h2>
+            <span class="text-xs text-slate-400">Share</span>
+          </div>
+          <div class="h-80 relative flex items-center justify-center">
+            <canvas id="siloDoughnutChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Monthly Trend -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-5">
+        <div class="flex items-center justify-between mb-4">
+          <h2 id="trendChartTitle" class="text-sm font-semibold text-slate-900">Monthly Trend (Focus Silos)</h2>
+          <span class="text-xs text-slate-400">THB</span>
+        </div>
+        <div class="h-60 relative">
+          <canvas id="monthlyTrendChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Silo Summary Table -->
+      <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+          <h2 class="text-sm font-semibold text-slate-900">Silo Breakdown (Personal First)</h2>
+          <span id="siloTableSubtitle" class="text-xs text-slate-500"></span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm">
+            <thead class="bg-slate-50 text-xs text-slate-500 uppercase tracking-wide">
+              <tr>
+                <th class="text-left px-5 py-3 font-medium">Silo</th>
+                <th class="text-left px-3 py-3 font-medium">Group</th>
+                <th class="text-right px-4 py-3 font-medium">Budget</th>
+                <th class="text-right px-4 py-3 font-medium">Actual</th>
+                <th class="text-right px-4 py-3 font-medium">Remaining</th>
+                <th class="px-5 py-3 font-medium w-44">Progress</th>
+              </tr>
+            </thead>
+            <tbody id="siloSummaryBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== ADD / EDIT ENTRY VIEW ===================== -->
+    <section id="view-add" data-view="add" class="max-w-2xl mx-auto">
+      <div class="bg-white border border-slate-200 rounded-2xl p-5 sm:p-7">
+        <div class="mb-6 flex items-start justify-between gap-3">
+          <div>
+            <h2 id="formHeading" class="text-lg font-semibold text-slate-900">Add New Ledger Entry</h2>
+            <p id="formSubheading" class="text-xs text-slate-500 mt-1">Appends directly to the <code class="bg-slate-100 px-1.5 py-0.5 rounded">Data</code> tab in your Google Sheet.</p>
+          </div>
+          <span id="editModeBadge" class="hidden px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 text-xs font-semibold">Editing</span>
+        </div>
+
+        <form id="entryForm" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="fTxId" class="block text-xs font-medium text-slate-700 mb-1">Transaction ID</label>
+              <input id="fTxId" type="text" required class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/10" placeholder="TXN-2027-001" />
+            </div>
+            <div>
+              <label for="fDate" class="block text-xs font-medium text-slate-700 mb-1">Date</label>
+              <input id="fDate" type="date" required class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/10" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="fSilo" class="block text-xs font-medium text-slate-700 mb-1">Silo</label>
+              <select id="fSilo" required class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/10"></select>
+            </div>
+            <div>
+              <label for="fPayment" class="block text-xs font-medium text-slate-700 mb-1">Payment Method</label>
+              <input id="fPayment" list="paymentOptions" required class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/10" placeholder="TT, SCB-Easy, Make..." />
+              <datalist id="paymentOptions">
+                <option value="SCB-Easy"></option>
+                <option value="TT"></option>
+                <option value="Make"></option>
+                <option value="BBL"></option>
+                <option value="UOB-TMRW"></option>
+                <option value="SCB-Trust"></option>
+                <option value="PromptPay"></option>
+                <option value="Credit Card"></option>
+                <option value="Cash"></option>
+              </datalist>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="fVendor" class="block text-xs font-medium text-slate-700 mb-1">Vendor</label>
+              <input id="fVendor" list="vendorOptions" required class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/10" placeholder="e.g. Cafe, Lotus's, Finnomea" />
+              <datalist id="vendorOptions"></datalist>
+            </div>
+            <div>
+              <label for="fItem" class="block text-xs font-medium text-slate-700 mb-1">Item</label>
+              <input id="fItem" type="text" required class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/10" placeholder="e.g. Lunch, Groceries, Fund" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="fAmount" class="block text-xs font-medium text-slate-700 mb-1">Amount (THB)</label>
+              <input id="fAmount" type="number" step="0.01" required class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm tabular-nums focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/10" placeholder="e.g. 450" />
+            </div>
+            <div>
+              <label for="fRemark" class="block text-xs font-medium text-slate-700 mb-1">Remark (optional)</label>
+              <input id="fRemark" type="text" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/10" placeholder="Optional note" />
+            </div>
+          </div>
+
+          <div class="pt-3 flex flex-wrap items-center gap-3">
+            <button id="submitBtn" type="submit" class="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 transition flex items-center gap-2">
+              <span id="submitBtnLabel">Save to Spreadsheet</span>
+            </button>
+            <button type="button" id="cancelEditBtn" class="hidden px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 transition">
+              Cancel Edit
+            </button>
+            <button type="button" id="resetFormBtn" class="px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 transition">
+              Reset
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- ===================== TRANSACTIONS VIEW ===================== -->
+    <section id="view-transactions" data-view="transactions" class="space-y-4">
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 flex flex-wrap items-end justify-between gap-3">
+        <div class="flex flex-wrap items-end gap-3 flex-1">
+          <div class="flex-1 min-w-[180px]">
+            <label class="block text-[11px] font-medium text-slate-500 uppercase tracking-wide mb-1">Search</label>
+            <input id="txSearch" type="text" placeholder="Vendor, item, remark, ID..." class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/10" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-slate-500 uppercase tracking-wide mb-1">Group</label>
+            <select id="txGroupFilter" class="bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-sm">
+              <option value="all">All Groups</option>
+              <option value="focus">Focus Silos</option>
+              <option value="fixed">Fixed Pass-Throughs</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-slate-500 uppercase tracking-wide mb-1">Silo</label>
+            <select id="txSiloFilter" class="bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-sm">
+              <option value="ALL">All Silos</option>
+            </select>
+          </div>
+        </div>
+        <button id="exportCsvBtn" class="px-3.5 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-100 transition">
+          Export CSV
+        </button>
+      </div>
+
+      <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+        <div class="px-4 py-2.5 bg-slate-50/60 border-b border-slate-100 text-[11px] text-slate-500 flex items-center justify-between">
+          <span>Click any column header to sort.</span>
+          <span id="txCountLabel">0 rows</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm">
+            <thead class="bg-slate-50 text-xs text-slate-500 uppercase tracking-wide">
+              <tr>
+                <th class="sortable text-left px-4 py-3 font-medium whitespace-nowrap" data-sort="id">ID <span class="sort-ind ml-0.5 opacity-40">↕</span></th>
+                <th class="sortable text-left px-3 py-3 font-medium whitespace-nowrap" data-sort="date">Date <span class="sort-ind ml-0.5">▼</span></th>
+                <th class="sortable text-left px-3 py-3 font-medium whitespace-nowrap" data-sort="silo">Silo <span class="sort-ind ml-0.5 opacity-40">↕</span></th>
+                <th class="sortable text-left px-3 py-3 font-medium whitespace-nowrap" data-sort="vendor">Vendor <span class="sort-ind ml-0.5 opacity-40">↕</span></th>
+                <th class="sortable text-left px-3 py-3 font-medium whitespace-nowrap hide-mobile" data-sort="item">Item <span class="sort-ind ml-0.5 opacity-40">↕</span></th>
+                <th class="sortable text-left px-3 py-3 font-medium whitespace-nowrap hide-mobile" data-sort="payment">Payment <span class="sort-ind ml-0.5 opacity-40">↕</span></th>
+                <th class="sortable text-right px-4 py-3 font-medium whitespace-nowrap" data-sort="amount">Amount <span class="sort-ind ml-0.5 opacity-40">↕</span></th>
+                <th class="text-right px-4 py-3 font-medium whitespace-nowrap">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="txTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+        <div id="txEmpty" class="hidden py-10 text-center text-sm text-slate-400">No matching transactions found.</div>
+      </div>
+    </section>
+
+    <!-- ===================== SETTINGS / CONNECTION VIEW ===================== -->
+    <section id="view-settings" data-view="settings" class="max-w-2xl mx-auto space-y-5">
+      <div class="bg-white border border-slate-200 rounded-2xl p-5 sm:p-7 space-y-5">
+        <div>
+          <h2 class="text-lg font-semibold text-slate-900">Google Sheets Connection</h2>
+          <p class="text-xs text-slate-500 mt-1">Stored locally in your browser (<code class="bg-slate-100 px-1 py-0.5 rounded">localStorage</code>) so you don't expose secrets in a public GitHub repo.</p>
+        </div>
+
+        <form id="settingsForm" class="space-y-4">
+          <div>
+            <label for="sApiUrl" class="block text-xs font-medium text-slate-700 mb-1">Apps Script Web App URL</label>
+            <input id="sApiUrl" type="url" placeholder="https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/10" />
+          </div>
+          <div>
+            <label for="sApiToken" class="block text-xs font-medium text-slate-700 mb-1">API Passcode (matches <code class="bg-slate-100 px-1 rounded">API_TOKEN</code> in Apps Script)</label>
+            <input id="sApiToken" type="password" placeholder="Enter your passcode" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/10" />
+          </div>
+          <div class="flex flex-wrap items-center gap-3 pt-1">
+            <button type="submit" class="px-5 py-2 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 transition">Save &amp; Sync Now</button>
+            <button type="button" id="disconnectBtn" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 transition">Use Preview Mode</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="bg-white border border-slate-200 rounded-2xl p-5 sm:p-7 space-y-3 text-sm text-slate-600">
+        <h3 class="font-semibold text-slate-900">Quick Setup Checklist</h3>
+        <ol class="list-decimal list-inside space-y-2 text-xs sm:text-sm leading-relaxed">
+          <li>Open your <strong>2027 Spending Ledger</strong> Google Sheet → <strong>Extensions → Apps Script</strong>.</li>
+          <li>Paste the updated <code class="bg-slate-100 px-1.5 py-0.5 rounded">Code.gs</code> into the editor and save.</li>
+          <li>Open <strong>Project Settings → Script Properties</strong> and add <code class="bg-slate-100 px-1.5 py-0.5 rounded">API_TOKEN</code> with your passcode.</li>
+          <li>Deploy as <strong>Web app</strong> (Execute as: <em>Me</em>, Who has access: <em>Anyone</em>). If updating an existing deployment, choose <strong>Manage deployments → Edit → New version</strong>.</li>
+          <li>Copy the Web App URL ending in <code class="bg-slate-100 px-1.5 py-0.5 rounded">/exec</code> and paste it above.</li>
+          <li>Upload this <code class="bg-slate-100 px-1.5 py-0.5 rounded">index.html</code> to a GitHub repo and enable <strong>Settings → Pages</strong>.</li>
+        </ol>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // =========================================================================
+    // OPTIONAL DEFAULT CONFIG (Leave blank for public GitHub Pages repos!)
+    // Use the in-app "Connection" tab instead so your URL/token stay local.
+    // =========================================================================
+    const DEFAULT_CONFIG = {
+      apiUrl: '',
+      apiToken: ''
+    };
+
+    const STORAGE_KEY_URL = 'ledger2027_api_url';
+    const STORAGE_KEY_TOKEN = 'ledger2027_api_token';
+
+    // Priority order: Personal #1, then other non-immediate (variable / sinking-fund) silos
+    const FOCUS_SILOS = ['Personal', 'Grocery', 'Utility', 'Kids', 'Family Trip', 'REIT', 'Insurance'];
+    // Fixed monthly pass-throughs (paid in & out immediately)
+    const FIXED_SILOS = ['RMF', 'ESG', 'Mama', 'Maid'];
+    const ALL_DEFAULT_SILOS = [...FOCUS_SILOS, ...FIXED_SILOS];
+
+    // Illustrative preview data (no real personal salary/account numbers hardcoded)
+    const SAMPLE_BUDGETS = {
+      'Personal': 24000,
+      'Grocery': 6000,
+      'Utility': 9000,
+      'Kids': 25000,
+      'Family Trip': 10000,
+      'REIT': 10000,
+      'Insurance': 9000,
+      'RMF': 30000,
+      'ESG': 8000,
+      'Mama': 7000,
+      'Maid': 12000
+    };
+
+    let sampleRowCounter = 100;
+    const SAMPLE_TRANSACTIONS = [
+      { rowNumber: 2, id: 'Demo-1', date: '2027-01-26', silo: 'RMF', vendor: 'Broker A', item: 'RMF Fund', payment: 'TT', amount: 18000, remark: '' },
+      { rowNumber: 3, id: 'Demo-2', date: '2027-01-26', silo: 'RMF', vendor: 'Broker B', item: 'RMF Fund', payment: 'TT', amount: 12000, remark: '' },
+      { rowNumber: 4, id: 'Demo-3', date: '2027-01-26', silo: 'ESG', vendor: 'Broker A', item: 'Thai ESG Fund', payment: 'TT', amount: 8000, remark: '' },
+      { rowNumber: 5, id: 'Demo-4', date: '2027-01-26', silo: 'Mama', vendor: 'Mama', item: 'Pocket Money', payment: 'TT', amount: 7000, remark: '' },
+      { rowNumber: 6, id: 'Demo-5', date: '2027-01-26', silo: 'Maid', vendor: 'Maid', item: 'Salary', payment: 'TT', amount: 12000, remark: '' },
+      { rowNumber: 7, id: 'Demo-6', date: '2027-01-28', silo: 'Utility', vendor: 'MEA', item: 'Electricity', payment: 'SCB-Easy', amount: 3800, remark: '' },
+      { rowNumber: 8, id: 'Demo-7', date: '2027-01-29', silo: 'Grocery', vendor: 'Supermarket', item: 'Weekly food', payment: 'SCB-Easy', amount: 2450, remark: '' },
+      { rowNumber: 9, id: 'Demo-8', date: '2027-01-30', silo: 'Personal', vendor: 'Coffee Shop', item: 'Lunch & coffee', payment: 'SCB-Easy', amount: 680, remark: '' },
+      { rowNumber: 10, id: 'Demo-9', date: '2027-02-05', silo: 'Kids', vendor: 'School', item: 'Activities', payment: 'Make', amount: 11500, remark: '' },
+      { rowNumber: 11, id: 'Demo-10', date: '2027-02-10', silo: 'Personal', vendor: 'Cafe / Dining', item: 'Weekend dinner', payment: 'Credit Card', amount: 4200, remark: '' },
+      { rowNumber: 12, id: 'Demo-11', date: '2027-02-12', silo: 'REIT', vendor: 'SCB-Trust', item: 'REIT top-up', payment: 'SCB-Trust', amount: 10000, remark: '' },
+      { rowNumber: 13, id: 'Demo-12', date: '2027-02-14', silo: 'Personal', vendor: 'Bookstore', item: 'Books', payment: 'PromptPay', amount: 950, remark: '' }
+    ];
+
+    const state = {
+      mode: 'preview', // 'preview' | 'live'
+      transactions: SAMPLE_TRANSACTIONS.map(t => ({ ...t })),
+      budgets: { ...SAMPLE_BUDGETS },
+      sort: { key: 'date', dir: 'desc' },
+      editing: null, // { originalId, rowNumber, localIndex }
+      charts: { bar: null, doughnut: null, trend: null }
+    };
+
+    const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const PALETTE = ['#0f172a','#10b981','#2563eb','#f59e0b','#8b5cf6','#06b6d4','#ec4899','#ef4444','#64748b','#14b8a6','#f97316'];
+
+    function getApiConfig() {
+      return {
+        apiUrl: (localStorage.getItem(STORAGE_KEY_URL) || DEFAULT_CONFIG.apiUrl || '').trim(),
+        apiToken: (localStorage.getItem(STORAGE_KEY_TOKEN) || DEFAULT_CONFIG.apiToken || '').trim()
+      };
+    }
+
+    function normalizeSilo(name) {
+      const s = String(name || '').trim();
+      const lower = s.toLowerCase();
+      if (lower === 'personal pocket') return 'Personal';
+      if (lower === 'family trip') return 'Family Trip';
+      return s || 'Uncategorized';
+    }
+
+    function isFixedSilo(siloName) {
+      return FIXED_SILOS.includes(normalizeSilo(siloName));
+    }
+
+    function siloRank(siloName) {
+      const n = normalizeSilo(siloName);
+      const fi = FOCUS_SILOS.indexOf(n);
+      if (fi >= 0) return fi;
+      const fx = FIXED_SILOS.indexOf(n);
+      if (fx >= 0) return 100 + fx;
+      return 50; // Custom silos appear with focus group
+    }
+
+    function matchesGroup(siloName, group) {
+      const n = normalizeSilo(siloName);
+      if (group === 'personal') return n === 'Personal';
+      if (group === 'focus') return !isFixedSilo(n);
+      if (group === 'fixed') return isFixedSilo(n);
+      return true;
+    }
+
+    function parseSheetDate(raw) {
+      if (!raw) return '';
+      const s = String(raw).trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+      const m = s.match(/^(\d{1,2})([A-Za-z]{3})(\d{4})$/);
+      if (m) {
+        const day = m[1].padStart(2, '0');
+        const idx = MONTHS.findIndex(x => x.toLowerCase() === m[2].toLowerCase());
+        if (idx >= 0) return `${m[3]}-${String(idx + 1).padStart(2, '0')}-${day}`;
+      }
+      const d = new Date(s);
+      if (!Number.isNaN(d.getTime())) {
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+      return s;
+    }
+
+    function formatDisplayToSheetDate(isoDate) {
+      const m = String(isoDate || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!m) return isoDate;
+      return `${parseInt(m[3], 10)}${MONTHS[parseInt(m[2], 10) - 1]}${m[1]}`;
+    }
+
+    function getMonthKey(isoDate) {
+      const m = String(isoDate || '').match(/^(\d{4})-(\d{2})/);
+      return m ? `${m[1]}-${m[2]}` : 'Other';
+    }
+
+    function formatMonthLabel(ym) {
+      const m = String(ym).match(/^(\d{4})-(\d{2})$/);
+      if (!m) return ym;
+      return `${MONTHS[parseInt(m[2], 10) - 1]} ${m[1]}`;
+    }
+
+    function formatTHB(val) {
+      const num = Number(val) || 0;
+      return '฿' + Math.round(num).toLocaleString('en-US');
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function showToast(msg, type = 'info') {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = 'fixed bottom-5 right-5 z-50 max-w-sm px-4 py-3 rounded-xl shadow-lg text-sm font-medium text-white ' +
+        (type === 'success' ? 'bg-emerald-600' : type === 'error' ? 'bg-rose-600' : 'bg-slate-900');
+      el.classList.remove('hidden');
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => el.classList.add('hidden'), 3500);
+    }
+
+    function switchView(viewName) {
+      document.querySelectorAll('[data-view]').forEach(el => {
+        el.classList.toggle('active', el.dataset.view === viewName);
+      });
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const active = btn.dataset.nav === viewName;
+        btn.classList.toggle('tab-active', active);
+        btn.classList.toggle('text-slate-600', !active);
+      });
+      if (viewName === 'add' && !state.editing) suggestNextTxId();
+    }
+
+    function exitEditMode() {
+      state.editing = null;
+      document.getElementById('formHeading').textContent = 'Add New Ledger Entry';
+      document.getElementById('formSubheading').innerHTML = 'Appends directly to the <code class="bg-slate-100 px-1.5 py-0.5 rounded">Data</code> tab in your Google Sheet.';
+      document.getElementById('submitBtnLabel').textContent = 'Save to Spreadsheet';
+      document.getElementById('editModeBadge').classList.add('hidden');
+      document.getElementById('cancelEditBtn').classList.add('hidden');
+      document.getElementById('navAddBtn').textContent = '+ Add Entry';
+      document.getElementById('entryForm').reset();
+      document.getElementById('fDate').value = new Date().toISOString().slice(0, 10);
+      document.getElementById('fSilo').value = 'Personal';
+      document.getElementById('fTxId').dataset.auto = '1';
+      suggestNextTxId();
+    }
+
+    function startEditTransaction(tx) {
+      state.editing = {
+        originalId: tx.id,
+        rowNumber: tx.rowNumber
+      };
+      document.getElementById('formHeading').textContent = `Edit Entry (${tx.id})`;
+      document.getElementById('formSubheading').innerHTML = 'Updates this row in your Google Sheet <code class="bg-slate-100 px-1.5 py-0.5 rounded">Data</code> tab (Column I untouched).';
+      document.getElementById('submitBtnLabel').textContent = 'Save Changes';
+      document.getElementById('editModeBadge').classList.remove('hidden');
+      document.getElementById('cancelEditBtn').classList.remove('hidden');
+      document.getElementById('navAddBtn').textContent = 'Edit Entry';
+
+      const idInput = document.getElementById('fTxId');
+      delete idInput.dataset.auto;
+      idInput.value = tx.id || '';
+      document.getElementById('fDate').value = parseSheetDate(tx.date) || new Date().toISOString().slice(0, 10);
+      document.getElementById('fSilo').value = normalizeSilo(tx.silo);
+      document.getElementById('fPayment').value = tx.payment || '';
+      document.getElementById('fVendor').value = tx.vendor || '';
+      document.getElementById('fItem').value = tx.item || '';
+      document.getElementById('fAmount').value = tx.amount;
+      document.getElementById('fRemark').value = tx.remark || '';
+
+      switchView('add');
+    }
+
+    function updateConnectionUI() {
+      const badge = document.getElementById('connectionBadge');
+      const banner = document.getElementById('previewBanner');
+      if (state.mode === 'live') {
+        badge.textContent = 'Live · Connected to Google Sheets';
+        badge.className = 'text-xs text-emerald-600 font-medium truncate';
+        banner.classList.add('hidden');
+      } else {
+        badge.textContent = 'Preview mode · Connect Apps Script';
+        badge.className = 'text-xs text-amber-600 font-medium truncate';
+        banner.classList.remove('hidden');
+      }
+    }
+
+    function getAllSilos() {
+      const set = new Set(ALL_DEFAULT_SILOS);
+      Object.keys(state.budgets).forEach(s => set.add(normalizeSilo(s)));
+      state.transactions.forEach(t => { if (t.silo) set.add(normalizeSilo(t.silo)); });
+      return Array.from(set).filter(Boolean).sort((a, b) => siloRank(a) - siloRank(b) || a.localeCompare(b));
+    }
+
+    function populateDropdowns() {
+      const silos = getAllSilos();
+      const fSilo = document.getElementById('fSilo');
+      const txSilo = document.getElementById('txSiloFilter');
+      const prevF = fSilo.value;
+      const prevTx = txSilo.value;
+
+      fSilo.innerHTML = silos.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}${isFixedSilo(s) ? ' (Fixed)' : ''}</option>`).join('');
+      fSilo.value = (prevF && silos.includes(prevF)) ? prevF : 'Personal';
+
+      txSilo.innerHTML = `<option value="ALL">All Silos</option>` +
+        silos.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+      if (prevTx && (prevTx === 'ALL' || silos.includes(prevTx))) txSilo.value = prevTx;
+
+      const vendors = Array.from(new Set(state.transactions.map(t => t.vendor).filter(Boolean))).sort();
+      document.getElementById('vendorOptions').innerHTML = vendors.map(v => `<option value="${escapeHtml(v)}"></option>`).join('');
+
+      const dashMonth = document.getElementById('dashMonth');
+      const prevM = dashMonth.value;
+      const months = Array.from(new Set(state.transactions.map(t => getMonthKey(t.date)).filter(m => m !== 'Other'))).sort();
+      dashMonth.innerHTML = `<option value="ALL">All Months (${months.length || 1})</option>` +
+        months.map(m => `<option value="${m}">${formatMonthLabel(m)}</option>`).join('');
+      if (prevM && (prevM === 'ALL' || months.includes(prevM))) dashMonth.value = prevM;
+    }
+
+    function suggestNextTxId() {
+      const input = document.getElementById('fTxId');
+      if (input.value && !input.dataset.auto) return;
+      const year = new Date().getFullYear() >= 2027 ? new Date().getFullYear() : 2027;
+      let maxNum = 0;
+      const re = new RegExp(`^TXN-${year}-(\\d+)$`, 'i');
+      state.transactions.forEach(t => {
+        const m = String(t.id || '').match(re);
+        if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
+      });
+      input.value = `TXN-${year}-${String(maxNum + 1).padStart(3, '0')}`;
+      input.dataset.auto = '1';
+    }
+
+    function renderDashboard() {
+      const month = document.getElementById('dashMonth').value;
+      const group = document.getElementById('dashGroup').value;
+
+      const byMonth = month === 'ALL'
+        ? state.transactions
+        : state.transactions.filter(t => getMonthKey(t.date) === month);
+
+      const distinctMonthsInView = Math.max(1, new Set(
+        (month === 'ALL' ? state.transactions : byMonth).map(t => getMonthKey(t.date)).filter(m => m !== 'Other')
+      ).size);
+      const budgetMultiplier = month === 'ALL' ? distinctMonthsInView : 1;
+      const periodLabel = month === 'ALL' ? `${budgetMultiplier} month(s)` : formatMonthLabel(month);
+
+      // Personal Silo Spotlight (always shown at top)
+      const personalTxs = byMonth.filter(t => normalizeSilo(t.silo) === 'Personal');
+      const personalActual = personalTxs.reduce((sum, t) => sum + Math.abs(Number(t.amount) || 0), 0);
+      const personalBudget = (Number(state.budgets['Personal']) || 0) * budgetMultiplier;
+      const personalRem = personalBudget - personalActual;
+      const personalPct = personalBudget > 0 ? Math.round((personalActual / personalBudget) * 100) : 0;
+
+      document.getElementById('spotPeriod').textContent = `Personal Silo · ${periodLabel}`;
+      document.getElementById('spotBudget').textContent = formatTHB(personalBudget);
+      document.getElementById('spotActual').textContent = formatTHB(personalActual);
+      const spotRemEl = document.getElementById('spotRemaining');
+      spotRemEl.textContent = formatTHB(personalRem);
+      spotRemEl.className = 'mt-0.5 text-base sm:text-lg font-bold tabular-nums ' + (personalRem < 0 ? 'text-rose-400' : 'text-emerald-400');
+      document.getElementById('spotTxCount').textContent = `${personalTxs.length} Personal ${personalTxs.length === 1 ? 'entry' : 'entries'}`;
+      document.getElementById('spotPct').textContent = `${personalPct}%`;
+      const spotBar = document.getElementById('spotBar');
+      spotBar.style.width = `${Math.min(100, Math.max(0, personalPct))}%`;
+      spotBar.className = 'h-full rounded-full transition-all duration-300 ' + (personalActual > personalBudget && personalBudget > 0 ? 'bg-rose-400' : 'bg-emerald-400');
+
+      // Filtered view for KPIs, charts, and breakdown table
+      const groupLabelMap = {
+        focus: 'Focus Silos',
+        personal: 'Personal Only',
+        all: 'All Silos',
+        fixed: 'Fixed Pass-Throughs'
+      };
+      const groupLabel = groupLabelMap[group] || 'Selected Silos';
+      document.getElementById('kpiActualLabel').textContent = `${groupLabel} Spent`;
+      document.getElementById('barChartTitle').textContent = `Budget vs. Actual (${groupLabel})`;
+      document.getElementById('trendChartTitle').textContent = `Monthly Trend (${groupLabel})`;
+
+      const activeTxs = byMonth.filter(t => matchesGroup(t.silo, group));
+      const siloActual = {};
+      let totalActual = 0;
+      activeTxs.forEach(t => {
+        const s = normalizeSilo(t.silo);
+        const amt = Math.abs(Number(t.amount) || 0);
+        siloActual[s] = (siloActual[s] || 0) + amt;
+        totalActual += amt;
+      });
+
+      const visibleSilos = getAllSilos().filter(s => matchesGroup(s, group));
+      const siloBudget = {};
+      let totalBudget = 0;
+      visibleSilos.forEach(s => {
+        const b = (Number(state.budgets[s]) || 0) * budgetMultiplier;
+        siloBudget[s] = b;
+        totalBudget += b;
+      });
+
+      const remaining = totalBudget - totalActual;
+      const pct = totalBudget > 0 ? Math.round((totalActual / totalBudget) * 100) : 0;
+
+      let topSilo = '—';
+      let topAmt = 0;
+      Object.entries(siloActual).forEach(([s, v]) => {
+        if (v > topAmt) { topSilo = s; topAmt = v; }
+      });
+
+      document.getElementById('kpiTotalActual').textContent = formatTHB(totalActual);
+      document.getElementById('kpiTxCount').textContent = `${activeTxs.length} entries`;
+      document.getElementById('kpiTotalBudget').textContent = formatTHB(totalBudget);
+      document.getElementById('kpiBudgetBasis').textContent = month === 'ALL' ? `${budgetMultiplier} month(s) baseline` : `${formatMonthLabel(month)} baseline`;
+      const remEl = document.getElementById('kpiRemaining');
+      remEl.textContent = formatTHB(remaining);
+      remEl.className = 'mt-2 text-2xl font-bold tabular-nums ' + (remaining < 0 ? 'text-rose-600' : 'text-emerald-600');
+      document.getElementById('kpiUtilization').textContent = `${pct}% utilized`;
+      document.getElementById('kpiTopSilo').textContent = topSilo;
+      document.getElementById('kpiTopSiloAmt').textContent = formatTHB(topAmt);
+
+      document.getElementById('siloTableSubtitle').textContent = `${groupLabel} · ${periodLabel}`;
+
+      // Keep Personal pinned #1, then other Focus silos, then Fixed pass-throughs
+      const rows = visibleSilos
+        .map(s => ({ silo: s, fixed: isFixedSilo(s), budget: siloBudget[s] || 0, actual: siloActual[s] || 0 }))
+        .sort((a, b) => siloRank(a.silo) - siloRank(b.silo) || a.silo.localeCompare(b.silo));
+
+      document.getElementById('siloSummaryBody').innerHTML = rows.map(r => {
+        const rem = r.budget - r.actual;
+        const p = r.budget > 0 ? Math.min(100, Math.max(0, Math.round((r.actual / r.budget) * 100))) : 0;
+        const over = r.budget > 0 && r.actual > r.budget;
+        const isPersonal = r.silo === 'Personal';
+        return `
+          <tr class="${isPersonal ? 'bg-slate-50/90' : 'hover:bg-slate-50/60'}">
+            <td class="px-5 py-3 font-medium text-slate-900">
+              ${escapeHtml(r.silo)}
+              ${isPersonal ? '<span class="ml-1.5 px-1.5 py-0.5 rounded bg-slate-900 text-white text-[10px] font-semibold">Priority</span>' : ''}
+            </td>
+            <td class="px-3 py-3">
+              ${r.fixed
+                ? '<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10px] font-semibold">Fixed</span>'
+                : '<span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-semibold">Focus</span>'}
+            </td>
+            <td class="px-4 py-3 text-right tabular-nums text-slate-500">${formatTHB(r.budget)}</td>
+            <td class="px-4 py-3 text-right tabular-nums font-medium text-slate-900">${formatTHB(r.actual)}</td>
+            <td class="px-4 py-3 text-right tabular-nums ${rem < 0 ? 'text-rose-600 font-medium' : 'text-emerald-600'}">${formatTHB(rem)}</td>
+            <td class="px-5 py-3">
+              <div class="flex items-center gap-2">
+                <div class="flex-1 h-2 rounded-full bg-slate-100 overflow-hidden">
+                  <div class="h-full rounded-full ${over ? 'bg-rose-500' : isPersonal ? 'bg-emerald-500' : 'bg-slate-900'}" style="width:${p}%"></div>
+                </div>
+                <span class="text-xs tabular-nums text-slate-500 w-9 text-right">${p}%</span>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      renderCharts(rows, group);
+    }
+
+    function renderCharts(rows, group) {
+      const labels = rows.map(r => r.silo);
+      const budgets = rows.map(r => Math.max(0, r.budget));
+      const actuals = rows.map(r => Math.max(0, r.actual));
+
+      if (state.charts.bar) state.charts.bar.destroy();
+      state.charts.bar = new Chart(document.getElementById('siloBarChart'), {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            { label: 'Budget', data: budgets, backgroundColor: '#cbd5e1', borderRadius: 4, barPercentage: 0.75 },
+            { label: 'Actual', data: actuals, backgroundColor: rows.map(r => r.silo === 'Personal' ? '#10b981' : '#0f172a'), borderRadius: 4, barPercentage: 0.75 }
+          ]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'top', align: 'end', labels: { boxWidth: 10, font: { size: 11 } } },
+            tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${formatTHB(ctx.raw)}` } }
+          },
+          scales: {
+            x: { grid: { color: '#f1f5f9' }, ticks: { font: { size: 11 }, callback: v => '฿' + (v >= 1000 ? (v / 1000) + 'k' : v) } },
+            y: { grid: { display: false }, ticks: { font: { size: 11 } } }
+          }
+        }
+      });
+
+      const nonZero = rows.filter(r => r.actual > 0);
+      if (state.charts.doughnut) state.charts.doughnut.destroy();
+      state.charts.doughnut = new Chart(document.getElementById('siloDoughnutChart'), {
+        type: 'doughnut',
+        data: {
+          labels: nonZero.length ? nonZero.map(r => r.silo) : ['No entries'],
+          datasets: [{
+            data: nonZero.length ? nonZero.map(r => r.actual) : [1],
+            backgroundColor: nonZero.length ? PALETTE : ['#e2e8f0'],
+            borderWidth: 2,
+            borderColor: '#ffffff'
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '64%',
+          plugins: {
+            legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 }, padding: 10 } },
+            tooltip: {
+              callbacks: { label: ctx => nonZero.length ? `${ctx.label}: ${formatTHB(ctx.raw)}` : 'No entries in range' }
+            }
+          }
+        }
+      });
+
+      const monthTotals = {};
+      state.transactions
+        .filter(t => matchesGroup(t.silo, group))
+        .forEach(t => {
+          const mk = getMonthKey(t.date);
+          if (mk === 'Other') return;
+          monthTotals[mk] = (monthTotals[mk] || 0) + Math.abs(Number(t.amount) || 0);
+        });
+      const mKeys = Object.keys(monthTotals).sort();
+      if (state.charts.trend) state.charts.trend.destroy();
+      state.charts.trend = new Chart(document.getElementById('monthlyTrendChart'), {
+        type: 'bar',
+        data: {
+          labels: mKeys.map(formatMonthLabel),
+          datasets: [{
+            label: 'Total',
+            data: mKeys.map(k => monthTotals[k]),
+            backgroundColor: group === 'personal' ? '#10b981' : '#2563eb',
+            borderRadius: 6,
+            maxBarThickness: 48
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: { callbacks: { label: ctx => formatTHB(ctx.raw) } }
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { font: { size: 11 } } },
+            y: { grid: { color: '#f1f5f9' }, ticks: { font: { size: 11 }, callback: v => '฿' + (v >= 1000 ? (v / 1000) + 'k' : v) } }
+          }
+        }
+      });
+    }
+
+    function updateSortHeaders() {
+      document.querySelectorAll('th.sortable').forEach(th => {
+        const ind = th.querySelector('.sort-ind');
+        if (!ind) return;
+        if (th.dataset.sort === state.sort.key) {
+          ind.textContent = state.sort.dir === 'asc' ? '▲' : '▼';
+          ind.classList.remove('opacity-40');
+        } else {
+          ind.textContent = '↕';
+          ind.classList.add('opacity-40');
+        }
+      });
+    }
+
+    function getFilteredTransactions() {
+      const q = document.getElementById('txSearch').value.trim().toLowerCase();
+      const silo = document.getElementById('txSiloFilter').value;
+      const group = document.getElementById('txGroupFilter').value;
+
+      const list = state.transactions.filter(t => {
+        if (!matchesGroup(t.silo, group)) return false;
+        if (silo !== 'ALL' && normalizeSilo(t.silo) !== silo) return false;
+        if (q) {
+          const hay = `${t.id} ${t.date} ${t.silo} ${t.vendor} ${t.item} ${t.payment} ${t.remark}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const { key, dir } = state.sort;
+      const mult = dir === 'asc' ? 1 : -1;
+      list.sort((a, b) => {
+        if (key === 'amount') {
+          return ((Number(a.amount) || 0) - (Number(b.amount) || 0)) * mult;
+        }
+        const av = String(key === 'silo' ? normalizeSilo(a[key]) : (a[key] ?? '')).toLowerCase();
+        const bv = String(key === 'silo' ? normalizeSilo(b[key]) : (b[key] ?? '')).toLowerCase();
+        if (av < bv) return -1 * mult;
+        if (av > bv) return 1 * mult;
+        return 0;
+      });
+
+      return list;
+    }
+
+    function renderTransactions() {
+      updateSortHeaders();
+      const list = getFilteredTransactions();
+      const tbody = document.getElementById('txTableBody');
+      const empty = document.getElementById('txEmpty');
+      document.getElementById('txCountLabel').textContent = `${list.length} ${list.length === 1 ? 'row' : 'rows'}`;
+
+      if (!list.length) {
+        tbody.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+      tbody.innerHTML = list.map((t, i) => {
+        const amt = Number(t.amount) || 0;
+        const normSilo = normalizeSilo(t.silo);
+        const isPersonal = normSilo === 'Personal';
+        return `
+          <tr class="hover:bg-slate-50/80 transition-colors">
+            <td class="px-4 py-3 text-xs font-medium text-slate-500 whitespace-nowrap">${escapeHtml(t.id)}</td>
+            <td class="px-3 py-3 text-xs text-slate-600 whitespace-nowrap">${escapeHtml(t.date)}</td>
+            <td class="px-3 py-3 whitespace-nowrap">
+              <span class="px-2 py-0.5 rounded-md text-xs font-medium ${isPersonal ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : isFixedSilo(normSilo) ? 'bg-slate-100 text-slate-500' : 'bg-slate-100 text-slate-800'}">${escapeHtml(normSilo)}</span>
+            </td>
+            <td class="px-3 py-3 text-slate-800">${escapeHtml(t.vendor)}</td>
+            <td class="px-3 py-3 text-slate-600 hide-mobile">${escapeHtml(t.item)}</td>
+            <td class="px-3 py-3 text-xs text-slate-500 hide-mobile">${escapeHtml(t.payment)}</td>
+            <td class="px-4 py-3 text-right tabular-nums font-medium whitespace-nowrap ${amt < 0 ? 'text-slate-400' : 'text-slate-900'}">${formatTHB(amt)}</td>
+            <td class="px-4 py-3 text-right whitespace-nowrap">
+              <div class="inline-flex items-center gap-1">
+                <button data-edit-idx="${i}" class="px-2 py-1 rounded-md text-[11px] font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition">Edit</button>
+                <button data-del-idx="${i}" class="px-2 py-1 rounded-md text-[11px] font-medium text-rose-600 hover:text-rose-700 hover:bg-rose-50 transition">Delete</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      tbody.querySelectorAll('[data-edit-idx]').forEach(btn => {
+        btn.addEventListener('click', () => startEditTransaction(list[Number(btn.dataset.editIdx)]));
+      });
+      tbody.querySelectorAll('[data-del-idx]').forEach(btn => {
+        btn.addEventListener('click', () => handleDeleteTransaction(list[Number(btn.dataset.delIdx)]));
+      });
+    }
+
+    async function handleDeleteTransaction(tx) {
+      if (!confirm(`Remove "${tx.id}" (${normalizeSilo(tx.silo)} · ${formatTHB(tx.amount)})?`)) return;
+
+      const { apiUrl, apiToken } = getApiConfig();
+      try {
+        if (state.mode === 'live' && apiUrl) {
+          const res = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({
+              action: 'delete',
+              token: apiToken,
+              rowNumber: tx.rowNumber,
+              originalId: tx.id
+            })
+          });
+          const data = await res.json();
+          if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+          showToast(`Deleted "${tx.id}" from Google Sheets`, 'success');
+          await syncFromSheet(true);
+        } else {
+          state.transactions = state.transactions.filter(t => !(t.id === tx.id && t.rowNumber === tx.rowNumber));
+          populateDropdowns();
+          renderDashboard();
+          renderTransactions();
+          showToast(`Removed "${tx.id}" (preview mode)`, 'info');
+        }
+      } catch (err) {
+        showToast(`Delete failed: ${err.message}`, 'error');
+      }
+    }
+
+    function exportCsv() {
+      const list = getFilteredTransactions();
+      const headers = ['Transaction ID','Date','Silo','Vendor','Item','Payment','Amount','Remark'];
+      const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const csv = [
+        headers.join(','),
+        ...list.map(t => [t.id, t.date, t.silo, t.vendor, t.item, t.payment, t.amount, t.remark].map(esc).join(','))
+      ].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `spending-ledger-export-${new Date().toISOString().slice(0,10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    async function syncFromSheet(silent = false) {
+      const { apiUrl, apiToken } = getApiConfig();
+      if (!apiUrl) {
+        state.mode = 'preview';
+        state.transactions = SAMPLE_TRANSACTIONS.map(t => ({ ...t }));
+        state.budgets = { ...SAMPLE_BUDGETS };
+        updateConnectionUI();
+        populateDropdowns();
+        renderDashboard();
+        renderTransactions();
+        return;
+      }
+
+      const icon = document.getElementById('refreshIcon');
+      icon.classList.add('animate-spin');
+      try {
+        const sep = apiUrl.includes('?') ? '&' : '?';
+        const url = `${apiUrl}${sep}action=read&token=${encodeURIComponent(apiToken)}`;
+        const res = await fetch(url, { method: 'GET' });
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+
+        state.mode = 'live';
+        state.transactions = (data.transactions || []).map(t => ({
+          ...t,
+          date: parseSheetDate(t.date),
+          silo: normalizeSilo(t.silo),
+          amount: Number(t.amount) || 0
+        }));
+
+        if (data.budgets && Object.keys(data.budgets).length) {
+          const normalized = {};
+          Object.entries(data.budgets).forEach(([k, v]) => {
+            normalized[normalizeSilo(k)] = Math.abs(Number(v) || 0);
+          });
+          state.budgets = normalized;
+        }
+
+        updateConnectionUI();
+        populateDropdowns();
+        renderDashboard();
+        renderTransactions();
+        if (!state.editing) suggestNextTxId();
+        if (!silent) showToast(`Synced ${state.transactions.length} rows from Google Sheets`, 'success');
+      } catch (err) {
+        showToast(`Sync failed: ${err.message}`, 'error');
+      } finally {
+        icon.classList.remove('animate-spin');
+      }
+    }
+
+    async function handleFormSubmit(e) {
+      e.preventDefault();
+      const { apiUrl, apiToken } = getApiConfig();
+
+      const isoDate = document.getElementById('fDate').value;
+      const entry = {
+        id: document.getElementById('fTxId').value.trim(),
+        date: formatDisplayToSheetDate(isoDate),
+        silo: document.getElementById('fSilo').value,
+        vendor: document.getElementById('fVendor').value.trim(),
+        item: document.getElementById('fItem').value.trim(),
+        payment: document.getElementById('fPayment').value.trim(),
+        amount: Number(document.getElementById('fAmount').value),
+        remark: document.getElementById('fRemark').value.trim()
+      };
+
+      const btn = document.getElementById('submitBtn');
+      btn.disabled = true;
+      btn.classList.add('opacity-60');
+
+      const isEdit = Boolean(state.editing);
+
+      try {
+        if (state.mode === 'live' && apiUrl) {
+          const payload = isEdit
+            ? {
+                action: 'update',
+                token: apiToken,
+                rowNumber: state.editing.rowNumber,
+                originalId: state.editing.originalId,
+                entry
+              }
+            : {
+                action: 'add',
+                token: apiToken,
+                entry
+              };
+
+          const res = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(payload)
+          });
+          const data = await res.json();
+          if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+
+          showToast(isEdit ? 'Updated in Google Sheets!' : 'Saved to Google Sheets!', 'success');
+          exitEditMode();
+          await syncFromSheet(true);
+          switchView(isEdit ? 'transactions' : 'dashboard');
+        } else {
+          if (isEdit) {
+            const idx = state.transactions.findIndex(t => t.id === state.editing.originalId && t.rowNumber === state.editing.rowNumber);
+            if (idx >= 0) {
+              state.transactions[idx] = { ...entry, date: isoDate, rowNumber: state.editing.rowNumber };
+            }
+            showToast('Updated locally (preview mode)', 'info');
+            exitEditMode();
+            populateDropdowns();
+            renderDashboard();
+            renderTransactions();
+            switchView('transactions');
+          } else {
+            state.transactions.push({ ...entry, date: isoDate, rowNumber: sampleRowCounter++ });
+            showToast('Added locally (preview mode)', 'info');
+            exitEditMode();
+            populateDropdowns();
+            renderDashboard();
+            renderTransactions();
+            switchView('dashboard');
+          }
+        }
+      } catch (err) {
+        showToast(`${isEdit ? 'Update' : 'Save'} failed: ${err.message}`, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove('opacity-60');
+      }
+    }
+
+    function init() {
+      const today = new Date().toISOString().slice(0, 10);
+      document.getElementById('fDate').value = today;
+
+      document.querySelectorAll('[data-nav]').forEach(el => {
+        el.addEventListener('click', () => {
+          if (el.dataset.nav !== 'add' && state.editing) exitEditMode();
+          switchView(el.dataset.nav);
+        });
+      });
+
+      document.getElementById('quickAddPersonalBtn').addEventListener('click', () => {
+        exitEditMode();
+        document.getElementById('fSilo').value = 'Personal';
+        switchView('add');
+        document.getElementById('fVendor').focus();
+      });
+
+      document.getElementById('fTxId').addEventListener('input', e => delete e.target.dataset.auto);
+      document.getElementById('refreshBtn').addEventListener('click', () => syncFromSheet(false));
+      document.getElementById('dashMonth').addEventListener('change', renderDashboard);
+      document.getElementById('dashGroup').addEventListener('change', renderDashboard);
+      document.getElementById('txSearch').addEventListener('input', renderTransactions);
+      document.getElementById('txGroupFilter').addEventListener('change', renderTransactions);
+      document.getElementById('txSiloFilter').addEventListener('change', renderTransactions);
+      document.getElementById('exportCsvBtn').addEventListener('click', exportCsv);
+      document.getElementById('entryForm').addEventListener('submit', handleFormSubmit);
+      document.getElementById('cancelEditBtn').addEventListener('click', () => {
+        exitEditMode();
+        switchView('transactions');
+      });
+      document.getElementById('resetFormBtn').addEventListener('click', () => {
+        if (state.editing) {
+          exitEditMode();
+        } else {
+          document.getElementById('entryForm').reset();
+          document.getElementById('fDate').value = today;
+          document.getElementById('fSilo').value = 'Personal';
+          document.getElementById('fTxId').dataset.auto = '1';
+          suggestNextTxId();
+        }
+      });
+
+      // Column header sorting
+      document.querySelectorAll('th.sortable').forEach(th => {
+        th.addEventListener('click', () => {
+          const key = th.dataset.sort;
+          if (state.sort.key === key) {
+            state.sort.dir = state.sort.dir === 'asc' ? 'desc' : 'asc';
+          } else {
+            state.sort.key = key;
+            state.sort.dir = (key === 'date' || key === 'amount') ? 'desc' : 'asc';
+          }
+          renderTransactions();
+        });
+      });
+
+      // Connection settings
+      const cfg = getApiConfig();
+      document.getElementById('sApiUrl').value = cfg.apiUrl;
+      document.getElementById('sApiToken').value = cfg.apiToken;
+
+      document.getElementById('settingsForm').addEventListener('submit', async e => {
+        e.preventDefault();
+        localStorage.setItem(STORAGE_KEY_URL, document.getElementById('sApiUrl').value.trim());
+        localStorage.setItem(STORAGE_KEY_TOKEN, document.getElementById('sApiToken').value.trim());
+        await syncFromSheet(false);
+        if (state.mode === 'live') switchView('dashboard');
+      });
+
+      document.getElementById('disconnectBtn').addEventListener('click', () => {
+        localStorage.removeItem(STORAGE_KEY_URL);
+        localStorage.removeItem(STORAGE_KEY_TOKEN);
+        document.getElementById('sApiUrl').value = '';
+        document.getElementById('sApiToken').value = '';
+        syncFromSheet(true);
+        showToast('Switched back to offline preview mode', 'info');
+      });
+
+      updateConnectionUI();
+      populateDropdowns();
+      renderDashboard();
+      renderTransactions();
+      suggestNextTxId();
+      if (cfg.apiUrl) syncFromSheet(true);
+    }
+
+    init();
+  </script>
+</body>
+</html>
